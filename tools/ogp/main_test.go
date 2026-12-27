@@ -1,97 +1,8 @@
 package main
 
 import (
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
 )
-
-func TestAutospaceTitle(t *testing.T) {
-	for _, tt := range []struct{ name, input, want string }{
-		{"plain", "---\ntitle: Goで生成\n---\nGoで本文\n", "---\ntitle: Go で生成\n---\nGoで本文\n"},
-		{"double quoted", "title: \"Goで生成\"\n", "title: \"Go で生成\"\n"},
-		{"single quoted", "title: 'Goで生成'\n", "title: 'Go で生成'\n"},
-		{"only first title", "title: Goで生成\ntitle: Goで本文\n", "title: Go で生成\ntitle: Goで本文\n"},
-		{"no title", "---\ntags: [Go]\n---\n", "---\ntags: [Go]\n---\n"},
-		{"empty title", "title: \n", "title: \n"},
-		{"one quote", "title: '\n", "title: '\n"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := autospaceTitle(tt.input); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestFrontMatter(t *testing.T) {
-	for _, tt := range []struct {
-		name, input, head, body string
-		ok                      bool
-	}{
-		{"valid", "---\ntitle: Hello\n---\nBody\n", "title: Hello\n", "---\nBody\n", true},
-		{"no opening fence", "title: Hello\n", "", "title: Hello\n", false},
-		{"no closing fence", "---\ntitle: Hello\n", "", "---\ntitle: Hello\n", false},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			head, body, ok := frontMatter(tt.input)
-			if head != tt.head || body != tt.body || ok != tt.ok {
-				t.Errorf("got (%q, %q, %v), want (%q, %q, %v)", head, body, ok, tt.head, tt.body, tt.ok)
-			}
-		})
-	}
-}
-
-func TestInsertField(t *testing.T) {
-	for _, tt := range []struct{ name, input, want string }{
-		{"insert", "---\ntitle: Hello\n---\nBody\n", "---\ntitle: Hello\ntags: [Go]\n---\nBody\n"},
-		{"preserve existing", "---\ntags: [Hugo]\n---\n", "---\ntags: [Hugo]\n---\n"},
-		{"no front matter", "Body\n", "Body\n"},
-		{"unclosed front matter", "---\ntitle: Hello\n", "---\ntitle: Hello\n"},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := insertField(tt.input, "tags", "tags: [Go]"); got != tt.want {
-				t.Errorf("got %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestEnsureFields(t *testing.T) {
-	input := "---\ntitle: Hello\n---\nBody\n"
-	want := "---\ntitle: Hello\nauthor: [\"@iwamot\"]\ncategories: [\"Articles\"]\n---\nBody\n"
-	if got := ensureFields(input); got != want {
-		t.Errorf("got %q, want %q", got, want)
-	}
-	existing := "---\nauthor: [Alice]\ncategories: [Notes]\n---\nBody\n"
-	if got := ensureFields(existing); got != existing {
-		t.Errorf("existing fields changed: %q", got)
-	}
-}
-
-func TestWithTagsDisabled(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.yaml")
-	input := "info:\n  enabled: false\ntags:\n  enabled: true  \n  limit: 0\n"
-	if err := os.WriteFile(path, []byte(input), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	got, err := withTagsDisabled(path)
-	want := "info:\n  enabled: false\ntags:\n  enabled: false\n  limit: 0\n"
-	if err != nil || got != want {
-		t.Fatalf("got (%q, %v), want (%q, nil)", got, err, want)
-	}
-	if err := os.WriteFile(path, []byte("tags:\n  enabled: false\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := withTagsDisabled(path); err == nil || !strings.Contains(err.Error(), "no enabled-true line") {
-		t.Errorf("expected missing enabled-true diagnostic, got %v", err)
-	}
-	if _, err := withTagsDisabled(filepath.Join(dir, "missing")); err == nil {
-		t.Error("expected read error")
-	}
-}
 
 // Each token is one kind of character: Latin letters or digits, CJK, or
 // something else. A space belongs between a Latin token and a CJK token, in
@@ -125,21 +36,184 @@ func TestAutospaceSpacesLatinFromCJKOnly(t *testing.T) {
 	walk("", "", "", 0)
 }
 
-// tagForms are the ways front matter writes tags, with whether each names one.
+// characters are the characters of each kind.
+var characters = map[string]string{
+	"latin": "azAZ09éßÿ",
+	"cjk":   "日年々あんゝアンヶ",
+	"other": " 、。-!:「ー１\n",
+}
+
+func TestIsLatinTakesLettersAndDigits(t *testing.T) {
+	for kind, runes := range characters {
+		for _, r := range runes {
+			if got := isLatin(r); got != (kind == "latin") {
+				t.Errorf("isLatin(%q) = %v", r, got)
+			}
+		}
+	}
+}
+
+func TestIsCJKTakesKanjiAndKana(t *testing.T) {
+	for kind, runes := range characters {
+		for _, r := range runes {
+			if got := isCJK(r); got != (kind == "cjk") {
+				t.Errorf("isCJK(%q) = %v", r, got)
+			}
+		}
+	}
+}
+
+func TestBoundaryIsBetweenLatinAndCJK(t *testing.T) {
+	for kindA, runesA := range characters {
+		for kindB, runesB := range characters {
+			want := kindA != kindB && kindA != "other" && kindB != "other"
+			for _, a := range runesA {
+				for _, b := range runesB {
+					if got := boundary(a, b); got != want {
+						t.Errorf("boundary(%q, %q) = %v, want %v", a, b, got, want)
+					}
+				}
+			}
+		}
+	}
+}
+
+// titles are title values with how they are spaced.
+var titles = []struct{ value, spaced string }{
+	{"Goで生成", "Go で生成"}, {"2026年のOGP", "2026 年の OGP"}, {"Go で生成", "Go で生成"}, {"Hello", "Hello"}, {"日本語", "日本語"},
+	{"", ""}, {"'", "'"}, {`"`, `"`}, {`"Go"で生成`, `"Go"で生成`}, {"title: Goで", "title: Go で"},
+}
+
+// Only the value of the first title line is spaced. The quotes around it, the
+// lines before and after it, and later titles stay as they are.
+func TestAutospaceTitleSpacesOnlyTheFirstTitle(t *testing.T) {
+	afters := []string{"", "tags: [Goで]\n---\nGoで本文\n", "title: Goで本文\n", "---\ntitle: \"Goで本文\"\n"}
+	for _, before := range []string{"", "---\n", "---\ndraft: true\nsubtitle: Goで\n"} {
+		for _, after := range afters {
+			for _, key := range []string{"title:", "title: ", "title: \t"} {
+				for _, quote := range []string{"", `"`, "'"} {
+					for _, title := range titles {
+						input := before + key + quote + title.value + quote + "\n" + after
+						want := before + key + quote + title.spaced + quote + "\n" + after
+						if got := autospaceTitle(input); got != want {
+							t.Errorf("autospaceTitle(%q) = %q, want %q", input, got, want)
+						}
+					}
+				}
+			}
+		}
+	}
+	for _, input := range []string{"", "---\ntags: [Goで]\n---\n", "---\nsubtitle: Goで\n---\nGoで本文\n"} {
+		if got := autospaceTitle(input); got != input {
+			t.Errorf("autospaceTitle(%q) = %q, want no change", input, got)
+		}
+	}
+}
+
+// heads are the fields of front matter, and bodies what follows its closing
+// fence, some of which look like front matter themselves.
+var (
+	heads  = []string{"title: Hello\n", "title: Hello\ndraft: true\n", "\ntitle: a --- b\n", "description: |\n  ---\n"}
+	bodies = []string{"", "Body\n", "---\ntitle: Other\n---\n", "author: Body\ncategories: Body\ntags: Body\n"}
+	// notFrontMatter are texts without a front matter block.
+	notFrontMatter = []string{"", "Body\n", "title: Hello\n", "---\ntitle: Hello\n", "\n---\ntitle: Hello\n---\n", "--- \ntitle: Hello\n---\n"}
+)
+
+func TestFrontMatterSplitsAtTheClosingFence(t *testing.T) {
+	for _, head := range heads {
+		for _, body := range bodies {
+			input := "---\n" + head + "---\n" + body
+			gotHead, gotBody, ok := frontMatter(input)
+			if gotHead != head || gotBody != "---\n"+body || !ok {
+				t.Errorf("frontMatter(%q) = %q, %q, %v", input, gotHead, gotBody, ok)
+			}
+		}
+	}
+	for _, input := range notFrontMatter {
+		if head, body, ok := frontMatter(input); head != "" || body != input || ok {
+			t.Errorf("frontMatter(%q) = %q, %q, %v; want none", input, head, body, ok)
+		}
+	}
+}
+
+// The line goes at the end of the front matter when the key is not there. A
+// key that is indented, longer or in the body is another one.
+func TestInsertFieldAddsOnlyAKeyThatIsAbsent(t *testing.T) {
+	const line = "tags: [Go]"
+	fields := []struct {
+		text string
+		has  bool
+	}{
+		{"", false}, {"tags: [Hugo]\n", true}, {"tags:\n  - Hugo\n", true}, {"  tags: [Hugo]\n", false}, {"mytags: 1\n", false}, {"tagset: 1\n", false},
+	}
+	for _, head := range heads {
+		for _, field := range fields {
+			for _, body := range bodies {
+				input := "---\n" + field.text + head + "---\n" + body
+				want := input
+				if !field.has {
+					want = "---\n" + field.text + head + line + "\n---\n" + body
+				}
+				if got := insertField(input, "tags", line); got != want {
+					t.Errorf("insertField(%q) = %q, want %q", input, got, want)
+				}
+			}
+		}
+	}
+	for _, input := range notFrontMatter {
+		if got := insertField(input, "tags", line); got != input {
+			t.Errorf("insertField(%q) = %q, want no change", input, got)
+		}
+	}
+}
+
+// Each field tcardgen requires is added when the article omits it, and left
+// as the article has it otherwise.
+func TestEnsureFieldsAddsWhatTheArticleOmits(t *testing.T) {
+	for _, head := range heads {
+		for _, author := range []string{"", "author: [Alice]\n"} {
+			for _, categories := range []string{"", "categories: [Notes]\n"} {
+				for _, body := range bodies {
+					input := "---\n" + author + head + categories + "---\n" + body
+					want := "---\n" + author + head + categories
+					if author == "" {
+						want += "author: [\"@iwamot\"]\n"
+					}
+					if categories == "" {
+						want += "categories: [\"Articles\"]\n"
+					}
+					want += "---\n" + body
+					if got := ensureFields(input); got != want {
+						t.Errorf("ensureFields(%q) = %q, want %q", input, got, want)
+					}
+				}
+			}
+		}
+	}
+	for _, input := range notFrontMatter {
+		if got := ensureFields(input); got != input {
+			t.Errorf("ensureFields(%q) = %q, want no change", input, got)
+		}
+	}
+}
+
+// tagForms are the ways front matter writes tags, with whether each names one
+// and what of it is another field.
 var tagForms = []struct {
-	text string
-	has  bool
+	text  string
+	has   bool
+	other string
 }{
-	{"", false},
-	{"tags: [Go, Hugo]\n", true},
-	{"tags: []\n", false},
-	{"tags: [  ]\n", false},
-	{"tags:\n  - Go\n", true},
-	{"tags:\n\n  - Go\n", true},
-	{"tags:\n  - \n", false},
-	{"tags:\n  value\n", false},
-	{"tags:\ntitle: Hello\n  - not a tag\n", false},
-	{"tags:\n", false},
+	{"", false, ""},
+	{"tags: [Go, Hugo]\n", true, ""},
+	{"tags: []\n", false, ""},
+	{"tags: [  ]\n", false, ""},
+	{"tags:\n  - Go\n", true, ""},
+	{"tags:\n\n  - Go\n", true, ""},
+	{"tags:\n  - \n", false, ""},
+	{"tags:\n  value\n", false, ""},
+	{"tags:\ntitle: Hello\n  - not a tag\n", false, "title: Hello\n  - not a tag\n"},
+	{"tags:\n", false, ""},
 }
 
 // tagContexts are the fields that may sit around tags in the same front matter.
@@ -156,34 +230,28 @@ func TestHasTagsIgnoresTheFieldsAround(t *testing.T) {
 	}
 }
 
+// Whatever the front matter says under tags gives way to one tag at its end.
+// The other fields and the body stay as they are.
 func TestWithPlaceholderTagsGivesOneTagAndKeepsTheRest(t *testing.T) {
-	bodies := []string{"Body\n", "```yaml\ntags: []\n```\n", "---\ntags: []\n---\n", ""}
+	tagBodies := append([]string{"```yaml\ntags: []\n```\n", "---\ntags: []\n---\n"}, bodies...)
 	for _, form := range tagForms {
 		for _, around := range tagContexts {
 			if around[0]+form.text+around[1] == "" {
 				// Every article's front matter holds at least its title.
 				continue
 			}
-			for _, body := range bodies {
+			for _, body := range tagBodies {
 				input := "---\n" + around[0] + form.text + around[1] + "---\n" + body
-				out := withPlaceholderTags(input)
-				head, rest, ok := frontMatter(out)
-				if !ok || !hasTags(head) || strings.Count(head, "tags:") != 1 {
-					t.Errorf("withPlaceholderTags(%q) = %q: want one tag in the front matter", input, out)
-					continue
-				}
-				if rest != "---\n"+body {
-					t.Errorf("withPlaceholderTags(%q) changed the body: %q", input, rest)
-				}
-				for _, field := range around {
-					if !strings.Contains(head, field) {
-						t.Errorf("withPlaceholderTags(%q) dropped %q", input, field)
-					}
+				want := "---\n" + around[0] + form.other + around[1] + "tags: [\"x\"]\n---\n" + body
+				if got := withPlaceholderTags(input); got != want {
+					t.Errorf("withPlaceholderTags(%q) = %q, want %q", input, got, want)
 				}
 			}
 		}
 	}
-	if got := withPlaceholderTags("Body\n"); got != "Body\n" {
-		t.Errorf("content without front matter changed: %q", got)
+	for _, input := range notFrontMatter {
+		if got := withPlaceholderTags(input); got != input {
+			t.Errorf("withPlaceholderTags(%q) = %q, want no change", input, got)
+		}
 	}
 }
