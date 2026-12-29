@@ -325,10 +325,17 @@ func boundary(a, b rune) bool {
 	return (isLatin(a) && isCJK(b)) || (isCJK(a) && isLatin(b))
 }
 
+// isLatin reports whether r is a Latin letter or a digit. The full-width ones
+// are as wide as a kanji and stand next to one without a space.
 func isLatin(r rune) bool {
-	return unicode.In(r, unicode.Latin) || (r >= '0' && r <= '9')
+	fullWidth := r >= '\uff00' && r <= '\uffef'
+	return unicode.In(r, unicode.Latin) && !fullWidth || (r >= '0' && r <= '9')
 }
 
+// isCJK reports whether r is a kanji or in the blocks of kana, which hold
+// marks such as the long vowel ー besides the letters. These are what CSS
+// Text calls ideographs for text-autospace.
 func isCJK(r rune) bool {
-	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
+	kana := r >= '\u3041' && r <= '\u30ff' && !unicode.IsPunct(r)
+	return kana || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana)
 }

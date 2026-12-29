@@ -40,8 +40,8 @@ func TestAutospaceSpacesLatinFromCJKOnly(t *testing.T) {
 // characters are the characters of each kind.
 var characters = map[string]string{
 	"latin": "azAZ09éßÿ",
-	"cjk":   "日年々あんゝアンヶ",
-	"other": " 、。-!:「ー１\n",
+	"cjk":   "日年々あんゝアンヶーヽ゛ヿ",
+	"other": " 、。-!:「・゠１Ａｂ\n",
 }
 
 func TestIsLatinTakesLettersAndDigits(t *testing.T) {
