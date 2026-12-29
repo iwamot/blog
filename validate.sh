@@ -22,5 +22,14 @@ mise run shell-lint
 # flags any card that was not regenerated and committed.
 go run ./tools/ogp content/articles/*/
 
+# Build the site as pages.yml does, so an error in an article, a layout or the
+# theme stops here instead of on main. The result is thrown away.
+SITE=$(mktemp -d)
+trap 'rm -rf "$SITE"' EXIT
+HUGO_ENVIRONMENT=production HUGO_ENV=production hugo \
+  --gc --minify \
+  --baseURL https://blog.iwamot.com/ \
+  --destination "$SITE"
+
 # Check for uncommitted changes
 git diff --exit-code
