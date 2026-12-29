@@ -192,26 +192,42 @@ func frontMatter(content string) (head, body string, ok bool) {
 	return content[4 : 4+rel+1], content[4+rel+1:], true
 }
 
-var tagsLine = regexp.MustCompile(`(?m)^tags:[ \t]*(.*)$`)
+// splitTags separates what the front matter says under tags from its other
+// fields. The items of a list belong to it whether they are indented or not,
+// as YAML allows both.
+func splitTags(head string) (tags, others string) {
+	var under, rest strings.Builder
+	inTags := false
+	for _, line := range strings.SplitAfter(head, "\n") {
+		trimmed := strings.TrimSpace(line)
+		indented := strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")
+		item := trimmed == "-" || strings.HasPrefix(line, "- ")
+		inTags = strings.HasPrefix(line, "tags:") || inTags && (trimmed == "" || indented || item)
+		if inTags {
+			under.WriteString(line)
+		} else {
+			rest.WriteString(line)
+		}
+	}
+	return under.String(), rest.String()
+}
+
+var comment = regexp.MustCompile(`(^|\s)#.*$`)
 
 // hasTags reports whether the front matter declares at least one tag, in either
 // inline (`tags: ["a"]`) or block (`tags:\n  - a`) form.
 func hasTags(head string) bool {
-	loc := tagsLine.FindStringSubmatchIndex(head)
-	if loc == nil {
-		return false
-	}
-	if inline := strings.TrimSpace(head[loc[2]:loc[3]]); inline != "" {
-		return strings.Trim(inline, "[] \t") != ""
-	}
-	for line := range strings.SplitSeq(head[loc[1]:], "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
+	tags, _ := splitTags(head)
+	for i, line := range strings.Split(tags, "\n") {
+		value := strings.TrimSpace(comment.ReplaceAllString(line, ""))
+		if i == 0 {
+			value = strings.Trim(strings.TrimPrefix(value, "tags:"), "[] \t")
+		} else if item, ok := strings.CutPrefix(value, "-"); ok {
+			value = strings.TrimSpace(item)
+		} else {
+			continue // a blank line, or text that is no item
 		}
-		if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
-			break // dedented: the next key
-		}
-		if item := strings.TrimSpace(line); strings.HasPrefix(item, "- ") && strings.TrimSpace(item[2:]) != "" {
+		if value != "" {
 			return true
 		}
 	}
@@ -228,20 +244,8 @@ func withPlaceholderTags(content string) string {
 	if !ok {
 		return content
 	}
-	var kept strings.Builder
-	inTags := false
-	for _, line := range strings.SplitAfter(head, "\n") {
-		indented := strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t")
-		switch {
-		case strings.HasPrefix(line, "tags:"):
-			inTags = true
-		case inTags && (indented || strings.TrimSpace(line) == ""):
-		default:
-			inTags = false
-			kept.WriteString(line)
-		}
-	}
-	return "---\n" + kept.String() + `tags: ["x"]` + "\n" + body
+	_, others := splitTags(head)
+	return "---\n" + others + `tags: ["x"]` + "\n" + body
 }
 
 var titleLine = regexp.MustCompile(`(?m)^(title:[ \t]*)(.*)$`)
