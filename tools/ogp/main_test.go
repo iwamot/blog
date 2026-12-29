@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -214,10 +215,35 @@ var tagForms = []struct {
 	{"tags:\n  value\n", false, ""},
 	{"tags:\ntitle: Hello\n  - not a tag\n", false, "title: Hello\n  - not a tag\n"},
 	{"tags:\n", false, ""},
+	{"tags:\n- Go\n- Hugo\n", true, ""},
+	{"tags:\n- \n-\n", false, ""},
+	{"tags:\n-\n- Go\n", true, ""},
+	{"tags: [] # none yet\n", false, ""},
+	{"tags: # none yet\n", false, ""},
+	{"tags: # one\n  - Go # the language\n", true, ""},
+	{"tags:\n  - # none yet\n", false, ""},
+	{"tags: [\"C #1\"]\n", true, ""},
+	{"tags:\n- C#\n", true, ""},
+	{"tags: Go\n", true, ""},
+	{"tags:\nauthor:\n- me\n", false, "author:\n- me\n"},
 }
 
 // tagContexts are the fields that may sit around tags in the same front matter.
 var tagContexts = [][2]string{{"", ""}, {"title: T\n", ""}, {"", "draft: true\n"}, {"title: T\n", "draft: true\n"}}
+
+// Tags and the other fields are told apart in the order they are written, and
+// nothing is lost.
+func TestSplitTagsPartsTheTagsFromTheOtherFields(t *testing.T) {
+	for _, form := range tagForms {
+		for _, around := range tagContexts {
+			written := strings.TrimSuffix(form.text, form.other)
+			tags, others := splitTags(around[0] + form.text + around[1])
+			if tags != written || others != around[0]+form.other+around[1] {
+				t.Errorf("splitTags(%q) = %q, %q", around[0]+form.text+around[1], tags, others)
+			}
+		}
+	}
+}
 
 func TestHasTagsIgnoresTheFieldsAround(t *testing.T) {
 	for _, form := range tagForms {
