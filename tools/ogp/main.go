@@ -84,13 +84,7 @@ func run(args []string) error {
 		if err != nil {
 			return err
 		}
-		head, _, _ := frontMatter(string(src))
-		withTags := hasTags(head)
-
-		content := ensureFields(autospaceTitle(string(src)))
-		if !withTags {
-			content = withPlaceholderTags(content)
-		}
+		content, withTags := cardSource(string(src))
 
 		key := strconv.Itoa(len(jobs))
 		md := filepath.Join(tmp, key+".md")
@@ -178,6 +172,17 @@ func copyFile(src, dst string) error {
 		return err
 	}
 	return os.WriteFile(dst, b, 0o644)
+}
+
+// cardSource turns an article into the text its card is generated from, and
+// reports whether the card shows tags, which is when the article has some.
+func cardSource(article string) (content string, withTags bool) {
+	head, _, _ := frontMatter(article)
+	content = ensureFields(autospaceTitle(article))
+	if hasTags(head) {
+		return content, true
+	}
+	return withPlaceholderTags(content), false
 }
 
 // frontMatter returns the YAML block between the leading --- fences.

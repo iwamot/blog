@@ -281,3 +281,32 @@ func TestWithPlaceholderTagsGivesOneTagAndKeepsTheRest(t *testing.T) {
 		}
 	}
 }
+
+// Whatever an article leaves out, its card source has a spaced title and every
+// field tcardgen requires. The tags it names stay as they are, and the body
+// does too.
+func TestCardSourceHasEveryFieldAndKeepsTheBody(t *testing.T) {
+	for _, form := range tagForms {
+		for _, author := range []string{"", "author: [Alice]\n"} {
+			for _, body := range bodies {
+				article := "---\ntitle: Goで生成\n" + form.text + author + "---\n" + body
+				tags, _ := splitTags(form.text)
+				fields := "title: Go で生成\n" + tags + form.other + author
+				if !form.has {
+					fields = "title: Go で生成\n" + form.other + author
+				}
+				if author == "" && !strings.Contains(form.other, "author:") {
+					fields += "author: [\"@iwamot\"]\n"
+				}
+				fields += "categories: [\"Articles\"]\n"
+				if !form.has {
+					fields += "tags: [\"x\"]\n"
+				}
+				want := "---\n" + fields + "---\n" + body
+				if got, withTags := cardSource(article); got != want || withTags != form.has {
+					t.Errorf("cardSource(%q) = %q, %v; want %q, %v", article, got, withTags, want, form.has)
+				}
+			}
+		}
+	}
+}
