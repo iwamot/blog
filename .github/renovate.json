@@ -7,6 +7,17 @@
       "matchManagers": ["gomod"],
       "matchDepTypes": ["indirect"],
       "enabled": true
+    },
+    {
+      "description": "Add the checksum of the Hextra theme to go.sum. No Go code imports the theme, so the go get that Renovate runs records only the checksum of its go.mod.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["github.com/imfing/hextra"],
+      "postUpgradeTasks": {
+        "commands": ["go mod download github.com/imfing/hextra"],
+        "executionMode": "branch",
+        "installTools": { "golang": {} },
+        "fileFilters": ["go.sum"]
+      }
     }
   ]
 }
