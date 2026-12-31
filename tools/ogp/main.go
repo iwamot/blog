@@ -19,7 +19,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 )
 
 const (
@@ -82,8 +81,7 @@ func run(args []string) error {
 	return place(articles, out)
 }
 
-// writeSources writes what each card is generated from, named after the place
-// of its article in articles, to tagged or to untagged.
+// writeSources writes what each card is generated from to tagged or to untagged.
 func writeSources(articles []string, converted, tagged, untagged string) error {
 	for i, article := range articles {
 		source, err := os.ReadFile(filepath.Join(converted, article))
@@ -94,11 +92,7 @@ func writeSources(articles []string, converted, tagged, untagged string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", article, err)
 		}
-		dir := untagged
-		if withTags {
-			dir = tagged
-		}
-		if err := os.WriteFile(filepath.Join(dir, strconv.Itoa(i)+".md"), []byte(content), 0o644); err != nil {
+		if err := os.WriteFile(sourcePath(tagged, untagged, withTags, i), []byte(content), 0o644); err != nil {
 			return err
 		}
 	}
@@ -182,7 +176,7 @@ func generate(config, dir, out string) error {
 func place(articles []string, out string) error {
 	var missing []string
 	for i, article := range articles {
-		card, err := os.ReadFile(filepath.Join(out, strconv.Itoa(i)+".png"))
+		card, err := os.ReadFile(cardPath(out, i))
 		if os.IsNotExist(err) {
 			missing = append(missing, article)
 			continue

@@ -19,6 +19,38 @@ func TestArticlePath(t *testing.T) {
 	}
 }
 
+func TestSourcePath(t *testing.T) {
+	for _, tt := range []struct {
+		tagged, untagged string
+		withTags         bool
+		i                int
+		want             string
+	}{
+		{"/tmp/ogp1/tagged", "/tmp/ogp1/untagged", true, 0, "/tmp/ogp1/tagged/0.md"},
+		{"/tmp/ogp1/tagged", "/tmp/ogp1/untagged", false, 0, "/tmp/ogp1/untagged/0.md"},
+		{"/tmp/ogp1/tagged", "/tmp/ogp1/untagged", true, 12, "/tmp/ogp1/tagged/12.md"},
+	} {
+		if got := sourcePath(tt.tagged, tt.untagged, tt.withTags, tt.i); got != tt.want {
+			t.Errorf("sourcePath(%q, %q, %v, %d) = %q, want %q", tt.tagged, tt.untagged, tt.withTags, tt.i, got, tt.want)
+		}
+	}
+}
+
+func TestCardPath(t *testing.T) {
+	for _, tt := range []struct {
+		out  string
+		i    int
+		want string
+	}{
+		{"/tmp/ogp1/out", 0, "/tmp/ogp1/out/0.png"},
+		{"/tmp/ogp1/out", 12, "/tmp/ogp1/out/12.png"},
+	} {
+		if got := cardPath(tt.out, tt.i); got != tt.want {
+			t.Errorf("cardPath(%q, %d) = %q, want %q", tt.out, tt.i, got, tt.want)
+		}
+	}
+}
+
 func TestNoCards(t *testing.T) {
 	for _, tt := range []struct {
 		articles []string
