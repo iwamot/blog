@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 )
@@ -59,6 +60,22 @@ func cardSource(article string) (content string, withTags bool, err error) {
 	}
 	source, err := json.Marshal(cardFrontMatter{front, "@iwamot", []string{"Articles"}})
 	return string(source) + "\n", withTags, err
+}
+
+// sourcePath is the file that the card of the i-th article is generated from.
+// The cards that show tags are drawn apart from the others.
+func sourcePath(tagged, untagged string, withTags bool, i int) string {
+	dir := untagged
+	if withTags {
+		dir = tagged
+	}
+	return filepath.Join(dir, strconv.Itoa(i)+".md")
+}
+
+// cardPath is the file that tcardgen writes the card of the i-th article to: it
+// names a card after its source.
+func cardPath(out string, i int) string {
+	return filepath.Join(out, strconv.Itoa(i)+".png")
 }
 
 // noCards is the error that names the articles without a card, or nil when
