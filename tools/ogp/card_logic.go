@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -58,6 +59,19 @@ func cardSource(article string) (content string, withTags bool, err error) {
 	}
 	source, err := json.Marshal(cardFrontMatter{front, "@iwamot", []string{"Articles"}})
 	return string(source) + "\n", withTags, err
+}
+
+// noCards is the error that names the articles without a card, or nil when
+// there are none.
+func noCards(articles []string) error {
+	if len(articles) == 0 {
+		return nil
+	}
+	dirs := make([]string, len(articles))
+	for i, article := range articles {
+		dirs[i] = filepath.Dir(article)
+	}
+	return fmt.Errorf("no card generated for: %s", strings.Join(dirs, ", "))
 }
 
 // autospace inserts a single space at every boundary between a Latin/numeric

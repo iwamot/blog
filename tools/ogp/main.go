@@ -20,7 +20,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 )
 
 const (
@@ -66,6 +65,26 @@ func run(args []string) error {
 			return err
 		}
 	}
+	if err := writeSources(articles, converted, tagged, untagged); err != nil {
+		return err
+	}
+
+	out := filepath.Join(tmp, "out")
+	if err := os.Mkdir(out, 0o755); err != nil {
+		return err
+	}
+	if err := generate(configFile, tagged, out); err != nil {
+		return err
+	}
+	if err := generate(notagsConfig, untagged, out); err != nil {
+		return err
+	}
+	return place(articles, out)
+}
+
+// writeSources writes what each card is generated from, named after the place
+// of its article in articles, to tagged or to untagged.
+func writeSources(articles []string, converted, tagged, untagged string) error {
 	for i, article := range articles {
 		source, err := os.ReadFile(filepath.Join(converted, article))
 		if err != nil {
@@ -83,18 +102,7 @@ func run(args []string) error {
 			return err
 		}
 	}
-
-	out := filepath.Join(tmp, "out")
-	if err := os.Mkdir(out, 0o755); err != nil {
-		return err
-	}
-	if err := generate(configFile, tagged, out); err != nil {
-		return err
-	}
-	if err := generate(notagsConfig, untagged, out); err != nil {
-		return err
-	}
-	return place(articles, out)
+	return nil
 }
 
 // find gives the index.md of each argument, relative to the current directory.
@@ -176,7 +184,7 @@ func place(articles []string, out string) error {
 	for i, article := range articles {
 		card, err := os.ReadFile(filepath.Join(out, strconv.Itoa(i)+".png"))
 		if os.IsNotExist(err) {
-			missing = append(missing, filepath.Dir(article))
+			missing = append(missing, article)
 			continue
 		}
 		if err != nil {
@@ -186,8 +194,5 @@ func place(articles []string, out string) error {
 			return err
 		}
 	}
-	if len(missing) > 0 {
-		return fmt.Errorf("no card generated for: %s", strings.Join(missing, ", "))
-	}
-	return nil
+	return noCards(missing)
 }

@@ -19,6 +19,28 @@ func TestArticlePath(t *testing.T) {
 	}
 }
 
+func TestNoCards(t *testing.T) {
+	for _, tt := range []struct {
+		articles []string
+		want     string
+	}{
+		{[]string{"content/articles/a/index.md"}, "no card generated for: content/articles/a"},
+		{[]string{"content/articles/a/index.md", "index.md"}, "no card generated for: content/articles/a, ."},
+	} {
+		if got := noCards(tt.articles); got == nil || got.Error() != tt.want {
+			t.Errorf("noCards(%q) = %v, want %s", tt.articles, got, tt.want)
+		}
+	}
+}
+
+func TestNoCardsMissing(t *testing.T) {
+	for _, tt := range []struct{ articles []string }{{nil}, {[]string{}}} {
+		if got := noCards(tt.articles); got != nil {
+			t.Errorf("noCards(%q) = %v, want none", tt.articles, got)
+		}
+	}
+}
+
 func TestWithTagsDisabled(t *testing.T) {
 	for _, tt := range []struct {
 		config string
