@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestArticlePath(t *testing.T) {
 	for _, tt := range []struct {
@@ -32,6 +35,24 @@ func TestSourcePath(t *testing.T) {
 	} {
 		if got := sourcePath(tt.tagged, tt.untagged, tt.withTags, tt.i); got != tt.want {
 			t.Errorf("sourcePath(%q, %q, %v, %d) = %q, want %q", tt.tagged, tt.untagged, tt.withTags, tt.i, got, tt.want)
+		}
+	}
+}
+
+func TestCardArgs(t *testing.T) {
+	for _, tt := range []struct {
+		config, out string
+		sources     []string
+		want        []string
+	}{
+		{
+			"/tmp/ogp1/a.yaml", "/tmp/ogp1/out", []string{"/tmp/ogp1/tagged/0.md", "/tmp/ogp1/tagged/2.md"},
+			[]string{"-f", "assets/tcardgen/font", "-c", "/tmp/ogp1/a.yaml", "-o", "/tmp/ogp1/out/", "/tmp/ogp1/tagged/0.md", "/tmp/ogp1/tagged/2.md"},
+		},
+		{"a b.yaml", "out", nil, []string{"-f", "assets/tcardgen/font", "-c", "a b.yaml", "-o", "out/"}},
+	} {
+		if got := cardArgs(tt.config, tt.out, tt.sources); !slices.Equal(got, tt.want) {
+			t.Errorf("cardArgs(%q, %q, %q) = %q, want %q", tt.config, tt.out, tt.sources, got, tt.want)
 		}
 	}
 }

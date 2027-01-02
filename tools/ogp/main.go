@@ -161,8 +161,7 @@ func generate(config, dir, out string) error {
 	if err != nil || len(sources) == 0 {
 		return err
 	}
-	args := append([]string{"-f", fontDir, "-c", config, "-o", out + "/"}, sources...)
-	cmd := exec.Command("tcardgen", args...)
+	cmd := exec.Command("tcardgen", cardArgs(config, out, sources)...)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
