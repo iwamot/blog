@@ -72,6 +72,12 @@ func sourcePath(tagged, untagged string, withTags bool, i int) string {
 	return filepath.Join(dir, strconv.Itoa(i)+".md")
 }
 
+// cardArgs are the arguments that have tcardgen draw a card for each source
+// into the out directory.
+func cardArgs(config, out string, sources []string) []string {
+	return append([]string{"-f", fontDir, "-c", config, "-o", out + "/"}, sources...)
+}
+
 // cardPath is the file that tcardgen writes the card of the i-th article to: it
 // names a card after its source.
 func cardPath(out string, i int) string {
